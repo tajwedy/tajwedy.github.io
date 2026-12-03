@@ -1414,7 +1414,7 @@ function newCount() { var t = seenTs(), n = 0; Object.keys(results).forEach(func
 function curPage() { return ui.view === 'edit' ? 'dash' : (ui.page || 'home'); }
 function navHTML() {
   if (!ui.role) return '';
-  var P = ui.role === 'teacher' ? PAGES_T : PAGES_S.filter(function (p) { return ui.role !== 'guest' || (p[0] !== 'studied' && p[0] !== 'book'); }), cp = curPage();
+  var P = ui.role === 'teacher' ? PAGES_T : PAGES_S.filter(function (p) { return ui.role !== 'guest' || p[0] !== 'studied'; }), cp = curPage();
   return '<nav class="pnav-top" aria-label="التبويبات">' + P.map(function (p) {
     var on = cp === p[0], badge = p[0] === 'progress' && !on ? newCount() : 0;
     return '<button class="ptab' + (on ? ' on' : '') + '" data-act="page" data-p="' + p[0] + '"' + (on ? ' aria-current="page"' : '') + '>' + p[1] + (badge ? '<span class="badge" aria-label="نتائج جديدة">' + ar(badge) + '</span>' : '') + '</button>';
@@ -1863,7 +1863,7 @@ function bookHTML() {
     '<a class="btn ghost" href="' + u + '" target="_blank" rel="noopener">فتح للقراءة</a></div>' +
     '<p class="hint bk-tip">على الآيفون: إذا فُتح الكتاب، اضغطي زر المشاركة ثم «حفظ في الملفات».</p></div></section>' +
     (t ? '<form class="panel bk-set" id="book-form"><label class="fld"><span>رابط ملف الكتاب</span><input id="bk-url" dir="ltr" value="' + esc(state.settings.bookUrl || '') + '" placeholder="book.pdf"></label>' +
-      '<button class="btn soft" type="submit">حفظ الرابط</button><p class="hint">اتركيه فارغاً ليُستخدم ملف <b dir="ltr">book.pdf</b> المرفوع مع الموقع في GitHub. هذه الصفحة تظهر لكِ وللطالبات فقط، ولا تظهر للزائرات.</p></form>' : '') +
+      '<button class="btn soft" type="submit">حفظ الرابط</button><p class="hint">اتركيه فارغاً ليُستخدم ملف <b dir="ltr">book.pdf</b> المرفوع مع الموقع في GitHub. هذه الصفحة تظهر للجميع، والكتاب يُنزَّل من الإنترنت عند الضغط فقط، فلا يزيد حجم الموقع.</p></form>' : '') +
     '</main>';
 }
 function homeHTML() {
@@ -1903,7 +1903,7 @@ function homeHTML() {
   return '<main class="wrap home">' + hero + '<h2 class="home-h">الدروس</h2>' +
     (list.length ? '<div class="chaps">' + cards + '</div>' : '<div class="empty"><p>لا توجد دروس متاحة الآن.</p></div>') + '</main>';
 }
-function studentHTML() { return ui.page === 'lessons' ? lessonsHTML(visibleLessons(), false) : ui.page === 'studied' && ui.role === 'student' ? studiedHTML() : ui.page === 'book' && ui.role === 'student' ? bookHTML() : homeHTML(); }
+function studentHTML() { return ui.page === 'lessons' ? lessonsHTML(visibleLessons(), false) : ui.page === 'studied' && ui.role === 'student' ? studiedHTML() : ui.page === 'book' ? bookHTML() : homeHTML(); }
 function openLesson(id) {
   var list = ui.role === 'teacher' ? state.lessons : visibleLessons(), i = list.findIndex(function (l) { return l.id === id; });
   if (i < 0) return; ui.page = 'lessons'; ui.slide = i; ui.ltab = null; ui.enter = true; ui.view = 'main'; ui.draft = null; render(); window.scrollTo({ top: 0, behavior: 'smooth' });
