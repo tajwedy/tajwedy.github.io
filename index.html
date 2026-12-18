@@ -1581,24 +1581,18 @@ var SB = null, SB_WAIT = false;
     });
     return loginWait;
   }
-  function stTok() { var t = ui.role === 'student' && ss.get('nh-stok'); return t && t.sid === ui.sid ? t.tok : null; }
-  function stErr(e) { if (e && ui.role === 'student' && (/session/.test(e.message || '') || e.status === 401 || e.status === 403)) { ss.del('nh-stok'); ui.role = null; ui.sid = null; ss.del('nh-session'); render(); toast('انتهت الجلسة؛ سجّلي الدخول مرة أخرى', 'warn'); } throw e; }
   function snap(id, data) { return { id: id, exists: !!data, data: function () { return data; } }; }
   var db = {
     doc: function (path) {
-      var id = String(path).split('/')[1] || '', teacherDoc = id === 'teacher' || ui.role === 'teacher';
+      var id = String(path).split('/')[1] || '', teacherDoc = id === 'teacher';
       return {
         get: function () {
-          if (teacherDoc) return authed(function (t) { return req('/rest/v1/results?id=eq.' + encodeURIComponent(id) + '&select=data', { headers: hdr(t) }); }).then(function (rows) { return snap(id, rows && rows[0] ? rows[0].data : null); });
-          var tk = stTok();
-          if (tk) return rpc('st_get', { p_tok: tk, p_id: id }).then(function (d) { return snap(id, d || null); }, stErr);
-          return rpc('get_result', { p_id: id }).then(function (d) { return snap(id, d || null); }, stErr);
+          if (teacherDoc) return authed(function (t) { return req('/rest/v1/results?id=eq.teacher&select=data', { headers: hdr(t) }); }).then(function (rows) { return snap(id, rows && rows[0] ? rows[0].data : null); });
+          return rpc('get_result', { p_id: id }).then(function (d) { return snap(id, d || null); });
         },
         set: function (data) {
-          if (teacherDoc) return authed(function (t) { return req('/rest/v1/results', { method: 'POST', headers: hdr(t, { Prefer: 'resolution=merge-duplicates,return=minimal' }), body: JSON.stringify({ id: id, data: data }) }); });
-          var tk = stTok();
-          if (tk) return rpc('st_save', { p_tok: tk, p_id: id, p_data: data }).catch(stErr);
-          return rpc('save_result', { p_id: id, p_data: data }).catch(stErr);
+          if (teacherDoc) return authed(function (t) { return req('/rest/v1/results', { method: 'POST', headers: hdr(t, { Prefer: 'resolution=merge-duplicates,return=minimal' }), body: JSON.stringify({ id: 'teacher', data: data }) }); });
+          return rpc('save_result', { p_id: id, p_data: data });
         }
       };
     },
@@ -1630,10 +1624,6 @@ var SB = null, SB_WAIT = false;
   };
   SB = {
     db: db, assets: assets, authed: authed, email: function () { return sess && sess.email; },
-    stLogin: function (u, h) { return rpc('st_login', { p_u: String(u).trim().toLowerCase(), p_h: h }); },
-    stSetPw: function (nh) { var t = ss.get('nh-stok'); return t ? rpc('st_setpw', { p_tok: t.tok, p_new: nh }) : Promise.resolve(false); },
-    stLogout: function () { var t = ss.get('nh-stok'); ss.del('nh-stok'); if (t) rpc('st_logout', { p_tok: t.tok }).catch(function () {}); },
-    stSync: function (list, force) { return authed(function (t) { return rpc('st_sync', { p_list: list, p_force: force }, t); }); },
     getPw: function (u) { return rpc('get_student_pw', { p_u: String(u).trim().toLowerCase() }); },
     setPw: function (u, oldH, newH) { return rpc('set_student_pw', { p_u: String(u).trim().toLowerCase(), p_old: oldH, p_new: newH }); },
     clearPw: function (list) {
@@ -2418,7 +2408,7 @@ function runImport(user, pass) {
         var pw = pws[d.id];
         return (pw ? sha256hex(d.id + ':' + pw) : Promise.resolve('')).then(function (h) {
           if (!pw || (s.hash && h !== s.hash)) { pw = String(Math.floor(1000 + Math.random() * 9000)); rep.reset.push({ n: s.name || u, u: u, p: pw }); }
-          var ns = { id: 's' + uid(), name: s.name || u, user: u, hash: hashPw(u, pw) }; addPwClear(u);
+          var ns = { id: 's' + uid(), name: s.name || u, user: u, hash: hashPw(u, pw) };
           state.students.push(ns); byOld[d.id] = ns; rep.added++;
         });
       });
@@ -2505,7 +2495,7 @@ function forcePwModal(s, oldH) {
     if (a !== b) { er.textContent = 'الكلمتان غير متطابقتين.'; return; }
     if (hashPw(s.user, a) === oldH) { er.textContent = 'اختاري كلمة مختلفة عن كلمة المعلمة.'; return; }
     er.textContent = 'جارٍ الحفظ...';
-    (ss.get('nh-stok') ? SB.stSetPw(hashPw(s.user, a)) : SB.setPw(s.user, oldH, hashPw(s.user, a))).then(function (ok) {
+    SB.setPw(s.user, oldH, hashPw(s.user, a)).then(function (ok) {
       if (ok === false) { er.textContent = 'تعذّر الحفظ. سجّلي الخروج وادخلي مرة أخرى.'; return; }
       box.remove(); toast('حُفظت كلمة المرور الجديدة. استخدميها في المرات القادمة.');
     }, function () { er.textContent = 'تعذّر الاتصال، تأكدي من الإنترنت وحاولي مرة أخرى.'; });
@@ -3554,7 +3544,7 @@ document.addEventListener('submit', function (e) {
     var n = $('#st-name').value.trim(), u = $('#st-user').value.trim(), p = $('#st-pass').value;
     if (!n || !u || !p) return toast('أكملي الاسم واسم المستخدم وكلمة المرور', 'warn');
     if (u.toLowerCase() === String(state.settings.teacherUser).toLowerCase() || state.students.some(function (s) { return s.user.toLowerCase() === u.toLowerCase(); })) return toast('اسم المستخدم مستخدم من قبل، اختاري اسمًا آخر', 'warn');
-    state.students.push({ id: uid(), name: n, user: u, hash: hashPw(u, p) }); addPwClear(u);
+    state.students.push({ id: uid(), name: n, user: u, hash: hashPw(u, p) });
     markDirty(); render(); toast('أُضيفت ' + n + ' — اسم المستخدم: ' + u + ' — كلمة المرور: ' + p);
     return;
   }
@@ -3593,16 +3583,7 @@ function doLogin() {
         ui.role = 'student'; ui.name = cand.name; ui.sid = cand.id; ui.slide = 0; ui.ltab = null; ui.enter = true; ui.page = 'home'; saveSession(); loadMine(); render();
         if (!ov && cand.mustChange) forcePwModal(cand, h);
       };
-      SB.stLogin(u, h).then(function (res) {
-        if (res && res.locked) { err.textContent = 'محاولات كثيرة خاطئة؛ انتظري ربع ساعة ثم حاولي مرة أخرى'; return; }
-        if (!res || !res.tok) { err.textContent = 'اسم المستخدم أو كلمة المرور غير صحيحة'; return; }
-        ss.set('nh-stok', { tok: res.tok, sid: cand.id });
-        ui.role = 'student'; ui.name = cand.name; ui.sid = cand.id; ui.slide = 0; ui.ltab = null; ui.enter = true; ui.page = 'home'; saveSession(); loadMine(); render();
-        if (!res.own && cand.mustChange) forcePwModal(cand, h);
-      }, function (e) {
-        if (e && e.status !== 404) { err.textContent = 'تعذّر الاتصال، تأكدي من الإنترنت وحاولي مرة أخرى'; return; }
-        SB.getPw(u).then(function (ov) { finish(ov || null); }, function () { finish(null); });
-      });
+      SB.getPw(u).then(function (ov) { finish(ov || null); }, function () { finish(null); });
       return;
     }
     var s = state.students.find(function (x) { return x.user.toLowerCase() === u.toLowerCase() && x.hash === h; });
@@ -3641,7 +3622,7 @@ document.addEventListener('click', function (e) {
   if (exAct(act, b, id)) return;
   switch (act) {
     case 'login-role': ui.loginRole = b.getAttribute('data-r'); render(); break;
-    case 'logout': if (SB && ui.role === 'student') SB.stLogout(); audStop(); myDoc = null; allDocs = {}; ui.cmSel = null; ui.repSel = null; myReview = null; RV.done = null; ui.rv = {}; ui.role = null; ui.name = ''; ui.sid = null; ui.view = 'main'; ss.del('nh-session'); render(); break;
+    case 'logout': audStop(); myDoc = null; allDocs = {}; ui.cmSel = null; ui.repSel = null; myReview = null; RV.done = null; ui.rv = {}; ui.role = null; ui.name = ''; ui.sid = null; ui.view = 'main'; ss.del('nh-session'); render(); break;
     case 'lm-toggle': { var pnl = $('#lm-panel'), open = pnl.hidden; pnl.hidden = !open; b.setAttribute('aria-expanded', String(open)); b.classList.toggle('open', open); if (open) { var cur = $('.lm-item.on', pnl) || $('.lm-item', pnl); if (cur) cur.focus({ preventScroll: true }); } break; }
     case 'lm-go': ui.slide = i; ui.ltab = null; ui.enter = true; ui.page = 'lessons'; ui.view = 'main'; ui.draft = null; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); break;
     case 'go': ui.slide = i; ui.ltab = null; ui.enter = true; render(); var s = $('#slide'); if (s) s.scrollIntoView({ behavior: 'smooth', block: 'start' }); break;
@@ -3774,11 +3755,8 @@ function publishNow() {
     state.settings.notice = { rev: EMBED_REV + 1, text: ui.pubNote, at: Date.now() };
     var o3 = clone(state); o3.rev = EMBED_REV + 1; o3.lessons.forEach(function (l) { l.tq = encQ(l.tq || []); delete l._new; });
     if (btn) { btn.disabled = true; btn.textContent = 'جارٍ النشر...'; }
-    var force = ss.get('nh-pwclear') || [], secure = false;
-    SB.stSync(o3.students.filter(function (x) { return x.hash; }).map(function (x) { return { u: String(x.user).toLowerCase(), h: x.hash }; }), force)
-      .then(function () { secure = true; o3.students.forEach(function (x) { delete x.hash; }); }, function (e) { if (e && e.code === 'cancel') throw e; })
-      .then(function () { return SB.saveState(o3); }).then(function () {
-      EMBED_REV = o3.rev; ui.pubNote = ''; dirty = false; ss.del('nh-pending'); renderSaveBar(); if (secure) ss.del('nh-pwclear'); else flushPwClear(); toast('نُشرت التغييرات وأصبحت ظاهرة للجميع');
+    SB.saveState(o3).then(function () {
+      EMBED_REV = o3.rev; ui.pubNote = ''; dirty = false; ss.del('nh-pending'); renderSaveBar(); flushPwClear(); toast('نُشرت التغييرات وأصبحت ظاهرة للجميع');
     }, function (e) {
       if (btn) { btn.disabled = false; btn.textContent = 'نشر التغييرات'; }
       toast(e && e.code === 'cancel' ? 'لم تُنشر التغييرات؛ يلزم تسجيل الدخول للحفظ.' : e && (e.status === 401 || e.status === 403) ? 'هذا الإيميل لا يملك صلاحية الحفظ.' : 'تعذّر النشر الآن؛ تأكدي من الإنترنت وحاولي مرة أخرى.', 'warn');
