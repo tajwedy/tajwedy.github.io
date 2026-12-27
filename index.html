@@ -940,6 +940,13 @@ html.has-wm body{background-image:none}
 .vl-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px}
 .vl-row input{flex:1 1 180px;min-width:0}.vl-row input[dir=ltr]{flex:2 1 240px}
 .vl-none{margin:0 0 8px}
+/* اختيار الموقع */
+.pick{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center}.pick-h{margin:10px 0 0;font-family:var(--f-display);font-weight:800;font-size:clamp(1.7rem,6vw,2.6rem);line-height:1.4;color:var(--ink)}.pick-p{margin:0 0 14px;font-size:1.1rem;color:var(--muted)}
+.pick-g{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(270px,100%),1fr));gap:18px;width:min(720px,100%)}
+.pick-c{display:flex;flex-direction:column;align-items:center;gap:4px;padding:24px 20px;border-radius:34px;border:2px solid var(--line);background:var(--surface);color:var(--ink);font-family:var(--f-display);cursor:pointer;box-shadow:0 24px 44px -34px rgba(74,42,99,.5)}.pick-c b{font-size:1.5rem;line-height:1.5}.pick-c small{font-size:1rem;color:var(--muted)}.pick-l{height:104px;display:grid;place-items:center}.pick-l img{max-height:104px;max-width:190px;object-fit:contain;border-radius:22px}
+.pick-go{margin-top:12px;min-height:48px;width:100%;display:grid;place-items:center;border-radius:999px;font-weight:700;font-size:1.1rem;color:#fff;background:var(--violet)}.pk-h .pick-go{background:#17386a}.pick-c:hover,.pick-c:focus-visible{border-color:var(--violet)}.pk-h:hover,.pk-h:focus-visible{border-color:#17386a}
+@media (max-width:600px){.pick-c{display:grid;grid-template-columns:104px 1fr;column-gap:14px;text-align:start;padding:18px;border-radius:28px}.pick-l{grid-row:1/3;height:92px}.pick-l img{max-height:92px;max-width:104px}.pick-c b{align-self:end}.pick-c small{align-self:start}.pick-go{grid-column:1/-1}}
+.foot:has(.pick-b){flex-wrap:wrap}.pick-b{flex-basis:100%;max-width:340px;min-height:48px;border-radius:999px;border:1.5px solid var(--line);background:var(--surface);color:var(--plum);font-family:var(--f-display);font-weight:700;font-size:1rem;cursor:pointer}
 /* v20 supabase login */
 .sb-modal{position:fixed;inset:0;z-index:200;display:grid;place-items:center;padding:16px;background:rgba(58,33,66,.45)}
 .sb-card{width:min(420px,100%);background:var(--surface);border-radius:22px;padding:20px 18px;box-shadow:0 18px 50px rgba(58,33,66,.25)}
@@ -1789,14 +1796,14 @@ function headerHTML() {
     var m = /^\s*(تذكير|إعلان|اعلان|اختبار|تنبيه|واجب|تهنئة|فائدة|مسابقة|موعد|هام)\s*[:：]\s*(.+)$/.exec(t);
     return '<span class="tk-item">' + (m ? '<em class="tk-tag">' + esc(m[1]) + '</em>' + esc(m[2]) : esc(t)) + '</span><span class="tk-dot" aria-hidden="true"></span>';
   }).join('');
-  var showTk = st.showTicker !== false && items.length, showCk = st.showClock !== false, label = (st.tickerLabel || '').trim();
+  var showTk = !pickOn() && st.showTicker !== false && items.length, showCk = !pickOn() && st.showClock !== false, label = (st.tickerLabel || '').trim();
   var sp = Math.min(5, Math.max(1, +st.tickerSpeed || 3)), dur = Math.max(18, items.join(' ').length * 0.32) * (6 - sp) / 3;
   var role = { teacher: 'المعلمة', student: 'الطالبة', guest: 'زائرة' }[ui.role], who = ui.role === 'guest' ? 'زائرة' : (ui.name || '');
   return '<header class="top"><div class="top-in">' +
     '<div class="brand">' + logoHTML(st) + (ui.role || !st.logoImg ? '<div><b>' + esc(st.siteName) + '</b><small>' + esc(st.siteSub || st.teacherName) + '</small></div>' : '') + '</div>' +
-    navHTML() +
+    (pickOn() ? '' : navHTML()) +
     (ui.role ? '<div class="who"><span class="av" aria-hidden="true">' + esc((who || 'ز').trim().charAt(0)) + '</span><span class="who-t"><small>' + role + '</small><b>' + esc(who) + '</b></span>' +
-      '<button class="srch-btn" type="button" data-act="srch-open" aria-label="البحث في الدروس" title="البحث في الدروس"><span class="srch-ic" aria-hidden="true"></span></button>' +
+      (pickOn() ? '' : '<button class="srch-btn" type="button" data-act="srch-open" aria-label="البحث في الدروس" title="البحث في الدروس"><span class="srch-ic" aria-hidden="true"></span></button>') +
       '<button class="out" data-act="logout" aria-label="خروج"><span class="out-ic" aria-hidden="true"></span><span class="out-t">خروج</span></button></div>' : '') +
     '</div></header>' +
     (showTk || showCk ? '<div class="infobar"><div class="ib-in' + (showTk && showCk ? ' both' : '') + '">' +
@@ -1827,7 +1834,17 @@ function inView(box, el) {
 }
 var PAGE_Y = {};
 function refreshChrome() { var nl = navLeft(); var c = $('#chrome'); if (!c) return; c.innerHTML = headerHTML(); navFix(nl); tick(); prTick(); applyTheme(); var f = $('#foot'); if (f) f.innerHTML = footHTML(); }
-function footHTML() { return '<span>' + esc(state.settings.teacherName) + '</span><span class="muted">' + esc(state.settings.footer || '') + '</span>'; }
+/* ---------- بعد الدخول: اختيار الموقع ---------- */
+var RIHLA = '/rihlatuna/';
+function pickCan() { return (ui.role === 'teacher' || (ui.role === 'student' && ui.sid !== 'demo1' && state.students.some(function (s) { return s.id === ui.sid; }))) && !PARENT && !(window.claude && window.claude.use); }
+function pickOn() { return pickCan() && ss.get('nh-pick') !== 1; }
+function pickHTML() {
+  var st = state.settings, n = ui.name || '';
+  return '<main class="wrap pick"><h1 class="pick-h">أهلًا بكِ' + (n ? ' يا ' + esc(n) : '') + '</h1><p class="pick-p">اختاري الموقع الذي تريدين الدخول إليه</p><div class="pick-g">' +
+    '<button type="button" class="pick-c pk-r" data-act="pick-here"><span class="pick-l">' + (st.logoImg ? '<img src="' + esc(st.logoImg) + '" alt="">' : '') + '</span><b>' + esc(st.siteName) + '</b><small>دروس التجويد والاختبارات</small><span class="pick-go">دخول</span></button>' +
+    '<button type="button" class="pick-c pk-h" data-act="pick-rihla"><span class="pick-l"><img src="' + RIHLA + 'icon-192.png" alt=""></span><b>رياض القرآن</b><small>أوراد الحفظ والتسميع والمتابعة</small><span class="pick-go">دخول</span></button></div></main>';
+}
+function footHTML() { return (pickCan() && !pickOn() ? '<button type="button" class="pick-b" data-act="pick-open">الانتقال إلى الموقع الآخر</button>' : '') + '<span>' + esc(state.settings.teacherName) + '</span><span class="muted">' + esc(state.settings.footer || '') + '</span>'; }
 
 function loginHTML() {
   var st = state.settings, roles = [['student', 'كطالبة', 'تسجيل الدخول كطالبة'], ['teacher', 'كمعلمة', 'تسجيل الدخول كمعلمة']];
@@ -2525,7 +2542,7 @@ function forcePwModal(s, oldH) {
     er.textContent = 'جارٍ الحفظ...';
     SB.setPw(s.user, oldH, hashPw(s.user, a)).then(function (ok) {
       if (ok === false) { er.textContent = 'تعذّر الحفظ. سجّلي الخروج وادخلي مرة أخرى.'; return; }
-      box.remove(); toast('حُفظت كلمة المرور الجديدة. استخدميها في المرات القادمة.');
+      ss.set('nh-h', { sid: s.id, u: s.user, h: hashPw(s.user, a) }); box.remove(); toast('حُفظت كلمة المرور الجديدة. استخدميها في المرات القادمة.');
     }, function () { er.textContent = 'تعذّر الاتصال، تأكدي من الإنترنت وحاولي مرة أخرى.'; });
   };
 }
@@ -2799,14 +2816,15 @@ function syncWatermark() {
 }
 /* ---------- render ---------- */
 function render() {
-  if (SB_WAIT && ui.role === 'student' && $('#app')) { $('#app').innerHTML = '<div class="sb-wait">جارٍ تحميل الدروس…</div>'; return; }
+  if (SB_WAIT && ui.role === 'student' && !pickOn() && $('#app')) { $('#app').innerHTML = '<div class="sb-wait">جارٍ تحميل الدروس…</div>'; return; }
   var nl = navLeft();
-  var main = PARENT ? parentHTML() : !ui.role ? loginHTML() : ui.role === 'teacher' ? teacherHTML() : studentHTML();
+  var main = PARENT ? parentHTML() : !ui.role ? loginHTML() : pickOn() ? pickHTML() : ui.role === 'teacher' ? teacherHTML() : studentHTML();
   $('#app').innerHTML = '<div id="chrome">' + headerHTML() + '</div>' + main + '<footer class="foot" id="foot">' + footHTML() + '</footer><div id="toast" class="toast" role="status"></div><div id="savebar"></div><div id="lb" class="lb" hidden></div>';
   navFix(nl); tick(); applyTheme(); setHH(); syncWatermark(); if (!SB_WAIT) updCheckNotice(); if (ui.page === 'games') gmAfterRender(); audSync();
   if (ui.role === 'student' && ui.page === 'msgs') { try { localStorage.setItem('nh-ann-seen', String(Date.now())); } catch (e2) {} if (myUnread()) { cmMarkRead(); setTimeout(refreshChrome, 50); } cmPull(); var bb = $('#bubs'); if (bb) bb.scrollTop = bb.scrollHeight; }
   renderSaveBar();
   requestAnimationFrame(drawLines);
+  if (pickOn() && ui.enter) window.scrollTo(0, 0);
   ui.enter = false; ui.tabEnter = false;
   if (ui.role === 'teacher' && ui.page === 'dash' && ui.tab === 'print' && ui.view !== 'edit') previewSheet();
 }
@@ -3599,7 +3617,7 @@ function doLogin() {
   if (r === 'guest') { if (state.settings.allowGuest === false) return; ui.role = 'guest'; ui.name = ''; ui.slide = 0; ui.ltab = null; ui.enter = true; ui.page = 'home'; saveSession(); return render(); }
   var u = ($('#lg-user').value || '').trim(), p = $('#lg-pass').value || '';
   if (!u || !p) { err.textContent = 'اكتبي اسم المستخدم وكلمة المرور'; return; }
-  var h = hashPw(u, p);
+  var h = hashPw(u, p), h2 = hashPw(u, p.trim().replace(/[٠-٩]/g, function (c) { return '٠١٢٣٤٥٦٧٨٩'.indexOf(c); }));
   if (r === 'teacher') {
     if (u.toLowerCase() === String(state.settings.teacherUser).toLowerCase() && h === state.settings.teacherHash) { ui.role = 'teacher'; ui.name = state.settings.teacherName; ui.tab = 'lessons'; ui.page = 'home'; saveSession(); startResults(); autoUnify(); return render(); }
   } else {
@@ -3608,8 +3626,9 @@ function doLogin() {
       if (!cand) { err.textContent = 'اسم المستخدم أو كلمة المرور غير صحيحة'; return; }
       err.textContent = 'جارٍ التحقق...';
       var finish = function (ov) {
+        if ((ov || cand.hash) === h2) h = h2;
         if (ov ? ov !== h : cand.hash !== h) { err.textContent = 'اسم المستخدم أو كلمة المرور غير صحيحة'; return; }
-        ui.role = 'student'; ui.name = cand.name; ui.sid = cand.id; ui.slide = 0; ui.ltab = null; ui.enter = true; ui.page = 'home'; saveSession(); loadMine(); render();
+        ui.role = 'student'; ui.name = cand.name; ui.sid = cand.id; ui.slide = 0; ui.ltab = null; ui.enter = true; ui.page = 'home'; saveSession(); ss.set('nh-h', { sid: cand.id, u: cand.user, h: h }); loadMine(); render();
         if (!ov && cand.mustChange) forcePwModal(cand, h);
       };
       SB.getPw(u).then(function (ov) { finish(ov || null); }, function () { finish(null); });
@@ -3652,7 +3671,10 @@ document.addEventListener('click', function (e) {
   if (ex2Act(act, b, id)) return;
   switch (act) {
     case 'login-role': ui.loginRole = b.getAttribute('data-r'); render(); break;
-    case 'logout': audStop(); myDoc = null; allDocs = {}; ui.cmSel = null; ui.repSel = null; myReview = null; RV.done = null; ui.rv = {}; ui.role = null; ui.name = ''; ui.sid = null; ui.view = 'main'; ss.del('nh-session'); render(); break;
+    case 'logout': audStop(); myDoc = null; allDocs = {}; ui.cmSel = null; ui.repSel = null; myReview = null; RV.done = null; ui.rv = {}; ui.role = null; ui.name = ''; ui.sid = null; ui.view = 'main'; ss.del('nh-session'); ss.del('nh-pick'); ss.del('nh-h'); render(); break;
+    case 'pick-here': ss.set('nh-pick', 1); ui.page = 'home'; ui.enter = true; render(); window.scrollTo(0, 0); break;
+    case 'pick-open': ss.del('nh-pick'); render(); window.scrollTo(0, 0); break;
+    case 'pick-rihla': if (!pickCan()) break; ss.set('nh-to', 'rihla'); location.href = RIHLA; break;
     case 'lm-toggle': { var pnl = $('#lm-panel'), open = pnl.hidden; pnl.hidden = !open; b.setAttribute('aria-expanded', String(open)); b.classList.toggle('open', open); if (open) { var cur = $('.lm-item.on', pnl) || $('.lm-item', pnl); if (cur) { inView(pnl, cur); cur.focus({ preventScroll: true }); } } break; }
     case 'lm-go': ui.slide = i; ui.ltab = null; ui.enter = true; ui.page = 'lessons'; ui.view = 'main'; ui.draft = null; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); break;
     case 'go': ui.slide = i; ui.ltab = null; ui.enter = true; render(); var s = $('#slide'); if (s) s.scrollIntoView({ behavior: 'smooth', block: 'start' }); break;
