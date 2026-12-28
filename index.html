@@ -947,6 +947,8 @@ html.has-wm body{background-image:none}
 .pick-go{margin-top:12px;min-height:48px;width:100%;display:grid;place-items:center;border-radius:999px;font-weight:700;font-size:1.1rem;color:#fff;background:var(--violet)}.pk-h .pick-go{background:#17386a}.pick-c:hover,.pick-c:focus-visible{border-color:var(--violet)}.pk-h:hover,.pk-h:focus-visible{border-color:#17386a}
 @media (max-width:600px){.pick-c{display:grid;grid-template-columns:104px 1fr;column-gap:14px;text-align:start;padding:18px;border-radius:28px}.pick-l{grid-row:1/3;height:92px}.pick-l img{max-height:92px;max-width:104px}.pick-c b{align-self:end}.pick-c small{align-self:start}.pick-go{grid-column:1/-1}}
 .foot:has(.pick-b){flex-wrap:wrap}.pick-b{flex-basis:100%;max-width:340px;min-height:48px;border-radius:999px;border:1.5px solid var(--line);background:var(--surface);color:var(--plum);font-family:var(--f-display);font-weight:700;font-size:1rem;cursor:pointer}
+.pick-bar{max-width:1180px;margin:10px auto;padding:0 16px}.pick-a{display:inline-flex;align-items:center;gap:10px;min-height:44px;padding:0;border:0;background:none;color:var(--plum);font-family:var(--f-display);font-weight:700;font-size:1rem;cursor:pointer}.pick-a span{width:44px;height:44px;display:grid;place-items:center;border-radius:14px;border:1.5px solid var(--line);background:var(--surface)}.pick-a:hover span,.pick-a:focus-visible span{border-color:var(--violet)}
+@media print{.pick-bar{display:none}}
 /* v20 supabase login */
 .sb-modal{position:fixed;inset:0;z-index:200;display:grid;place-items:center;padding:16px;background:rgba(58,33,66,.45)}
 .sb-card{width:min(420px,100%);background:var(--surface);border-radius:22px;padding:20px 18px;box-shadow:0 18px 50px rgba(58,33,66,.25)}
@@ -1640,6 +1642,7 @@ var SB = null, SB_WAIT = false;
   SB = {
     db: db, assets: assets, authed: authed, email: function () { return sess && sess.email; },
     getPw: function (u) { return rpc('get_student_pw', { p_u: String(u).trim().toLowerCase() }); },
+    sso: function (u, p) { return rpc('rihla_sso', { p_u: String(u).trim(), p_pw: p }); },
     setPw: function (u, oldH, newH) { return rpc('set_student_pw', { p_u: String(u).trim().toLowerCase(), p_old: oldH, p_new: newH }); },
     clearPw: function (list) {
       var q = list === 'all' ? 'u=not.is.null' : 'u=in.(' + list.map(function (u) { return '"' + String(u).toLowerCase().replace(/["\\]/g, '') + '"'; }).join(',') + ')';
@@ -1806,6 +1809,7 @@ function headerHTML() {
       (pickOn() ? '' : '<button class="srch-btn" type="button" data-act="srch-open" aria-label="البحث في الدروس" title="البحث في الدروس"><span class="srch-ic" aria-hidden="true"></span></button>') +
       '<button class="out" data-act="logout" aria-label="خروج"><span class="out-ic" aria-hidden="true"></span><span class="out-t">خروج</span></button></div>' : '') +
     '</div></header>' +
+    (pickCan() && !pickOn() && ui.view !== 'edit' ? '<div class="pick-bar"><button type="button" class="pick-a" data-act="pick-open"><span><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></span>صفحة المنصتين</button></div>' : '') +
     (showTk || showCk ? '<div class="infobar"><div class="ib-in' + (showTk && showCk ? ' both' : '') + '">' +
       (showTk ? '<div class="tk-box">' + (label ? '<span class="tk-label"><span class="tk-bell" aria-hidden="true"></span>' + esc(label) + '</span>' : '') +
         '<div class="ticker" role="marquee" aria-label="' + esc(label || 'الشريط الإعلاني') + '"><div class="tk-track" style="animation-duration:' + dur.toFixed(0) + 's"><div class="tk-set">' + tick + '</div><div class="tk-set" aria-hidden="true">' + tick + '</div></div></div></div>' : '') +
@@ -1836,6 +1840,24 @@ var PAGE_Y = {};
 function refreshChrome() { var nl = navLeft(); var c = $('#chrome'); if (!c) return; c.innerHTML = headerHTML(); navFix(nl); tick(); prTick(); applyTheme(); var f = $('#foot'); if (f) f.innerHTML = footHTML(); }
 /* ---------- بعد الدخول: اختيار الموقع ---------- */
 var RIHLA = '/rihlatuna/';
+/* من دخلت هنا تُفتح لها جلسة رياض القرآن، فلا يُطلب منها رمز ثانٍ */
+var RIN = null;
+function rihlaIn(s, p) {
+  if (!SB || !SB.sso) return;
+  ss.del('nh-lk');
+  RIN = SB.sso(s.user, p).then(function (j) {
+    if (ui.role !== 'student' || ui.sid !== s.id || !j) return;
+    if (!j.ok) { if (j.lk) ss.set('nh-lk', j.lk); return; }
+    var o = null, m = {};
+    try { o = JSON.parse(localStorage.getItem('rihlaSess')); } catch (e) {}
+    try { m = JSON.parse(localStorage.getItem('rihlaLink')) || {}; } catch (e) {}
+    m[s.id] = j.name;
+    try {
+      if (!o || o.r !== 's' || o.name !== j.name) { localStorage.removeItem('myProgress'); localStorage.removeItem('rihlaAll'); }
+      localStorage.setItem('rihlaSess', JSON.stringify({ r: 's', tok: j.tok, name: j.name })); localStorage.setItem('rihlaLink', JSON.stringify(m));
+    } catch (e) {}
+  }, function () {});
+}
 function pickCan() { return (ui.role === 'teacher' || (ui.role === 'student' && ui.sid !== 'demo1' && state.students.some(function (s) { return s.id === ui.sid; }))) && !PARENT && !(window.claude && window.claude.use); }
 function pickOn() { return pickCan() && ss.get('nh-pick') !== 1; }
 function pickHTML() {
@@ -2542,7 +2564,7 @@ function forcePwModal(s, oldH) {
     er.textContent = 'جارٍ الحفظ...';
     SB.setPw(s.user, oldH, hashPw(s.user, a)).then(function (ok) {
       if (ok === false) { er.textContent = 'تعذّر الحفظ. سجّلي الخروج وادخلي مرة أخرى.'; return; }
-      ss.set('nh-h', { sid: s.id, u: s.user, h: hashPw(s.user, a) }); box.remove(); toast('حُفظت كلمة المرور الجديدة. استخدميها في المرات القادمة.');
+      ss.set('nh-h', { sid: s.id, u: s.user, h: hashPw(s.user, a) }); rihlaIn(s, a); box.remove(); toast('حُفظت كلمة المرور الجديدة. استخدميها في المرات القادمة.');
     }, function () { er.textContent = 'تعذّر الاتصال، تأكدي من الإنترنت وحاولي مرة أخرى.'; });
   };
 }
@@ -3628,7 +3650,7 @@ function doLogin() {
       var finish = function (ov) {
         if ((ov || cand.hash) === h2) h = h2;
         if (ov ? ov !== h : cand.hash !== h) { err.textContent = 'اسم المستخدم أو كلمة المرور غير صحيحة'; return; }
-        ui.role = 'student'; ui.name = cand.name; ui.sid = cand.id; ui.slide = 0; ui.ltab = null; ui.enter = true; ui.page = 'home'; saveSession(); ss.set('nh-h', { sid: cand.id, u: cand.user, h: h }); loadMine(); render();
+        ui.role = 'student'; ui.name = cand.name; ui.sid = cand.id; ui.slide = 0; ui.ltab = null; ui.enter = true; ui.page = 'home'; saveSession(); ss.set('nh-h', { sid: cand.id, u: cand.user, h: h }); if (ov || !cand.mustChange) rihlaIn(cand, p); loadMine(); render();
         if (!ov && cand.mustChange) forcePwModal(cand, h);
       };
       SB.getPw(u).then(function (ov) { finish(ov || null); }, function () { finish(null); });
@@ -3674,7 +3696,12 @@ document.addEventListener('click', function (e) {
     case 'logout': audStop(); myDoc = null; allDocs = {}; ui.cmSel = null; ui.repSel = null; myReview = null; RV.done = null; ui.rv = {}; ui.role = null; ui.name = ''; ui.sid = null; ui.view = 'main'; ss.del('nh-session'); ss.del('nh-pick'); ss.del('nh-h'); render(); break;
     case 'pick-here': ss.set('nh-pick', 1); ui.page = 'home'; ui.enter = true; render(); window.scrollTo(0, 0); break;
     case 'pick-open': ss.del('nh-pick'); render(); window.scrollTo(0, 0); break;
-    case 'pick-rihla': if (!pickCan()) break; ss.set('nh-to', 'rihla'); location.href = RIHLA; break;
+    case 'pick-rihla': {
+      if (!pickCan()) break; var goR = function () { ss.set('nh-to', 'rihla'); location.href = RIHLA; };
+      if (!RIN) { goR(); break; }
+      var gb = $('.pk-h .pick-go'); if (gb) gb.textContent = 'جارٍ الدخول...';
+      Promise.race([RIN, new Promise(function (z) { setTimeout(z, 6000); })]).then(goR, goR); break;
+    }
     case 'lm-toggle': { var pnl = $('#lm-panel'), open = pnl.hidden; pnl.hidden = !open; b.setAttribute('aria-expanded', String(open)); b.classList.toggle('open', open); if (open) { var cur = $('.lm-item.on', pnl) || $('.lm-item', pnl); if (cur) { inView(pnl, cur); cur.focus({ preventScroll: true }); } } break; }
     case 'lm-go': ui.slide = i; ui.ltab = null; ui.enter = true; ui.page = 'lessons'; ui.view = 'main'; ui.draft = null; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); break;
     case 'go': ui.slide = i; ui.ltab = null; ui.enter = true; render(); var s = $('#slide'); if (s) s.scrollIntoView({ behavior: 'smooth', block: 'start' }); break;
