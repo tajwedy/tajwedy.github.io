@@ -1530,13 +1530,32 @@ if (pend && pend.baseRev === EMBED_REV && pend.state) { state = pend.state; dirt
 
 var ui = Object.assign({ page: 'home', ltab: null, setSec: 'brand', role: null, name: '', sid: null, loginRole: 'student', tab: 'lessons', slide: 0, mmClosed: {}, qa: {}, draft: null, view: 'main', prLesson: null, prSel: ['__blank'] }, ss.get('nh-ui') || {});
 ss.del('nh-ui');
-if (ui.role === 'student' && !state.students.some(function (s) { return s.id === ui.sid; })) ui.role = null;
+if (ui.role === 'student' && !state.students.some(function (s) { return s.id === ui.sid; })) { ss.set('nh-session', { role: 'student', name: ui.name, sid: ui.sid }); ui.role = null; }
 var flash = ss.get('nh-flash'); ss.del('nh-flash');
 
 function persistUi() { var c = clone(ui); ss.set('nh-ui', c); }
-function saveSession() { ss.set('nh-session', { role: ui.role, name: ui.name, sid: ui.sid }); }
+var LK = 'nh-keep';
+function lget(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
+function saveSession() { var v = { role: ui.role, name: ui.name, sid: ui.sid }; ss.set('nh-session', v); try { if (ui.role === 'guest') localStorage.removeItem(LK); else localStorage.setItem(LK, JSON.stringify(v)); } catch (e) {} }
+/* الراجعة من رياض القرآن إلى صفحة المنصتين تبقى داخلة، حتى لو فُتحت الصفحة في نافذة أخرى */
+var RS = null, RSN = null;
+(function () {
+  var at = lget('nh-back'); try { localStorage.removeItem('nh-back'); } catch (e) {}
+  if (ss.get('nh-session') || !at || Math.abs(Date.now() - at) > 60000) return;
+  var k = lget(LK), o = lget('rihlaSess'), m = lget('rihlaLink') || {};
+  if (o && o.r === 's' && o.name) { if (k && k.role === 'student' && m[k.sid] === o.name) ss.set('nh-session', k); else RSN = o.name; }
+  else if (k && (k.role === 'student' || k.role === 'teacher')) ss.set('nh-session', k);
+})();
+function rsFind() {
+  if (RS) return state.students.find(function (x) { return x.id === RS.sid; });
+  if (!RSN) return null;
+  var m = lget('rihlaLink') || {}, by = state.students.filter(function (x) { return m[x.id] === RSN; });
+  if (by.length !== 1) by = state.students.filter(function (x) { return x.id !== 'demo1' && norm(x.name) === norm(RSN); });
+  return by.length === 1 ? by[0] : null;
+}
+function rsIn() { var s = rsFind(); if (s) { ui.role = 'student'; ui.name = s.name; ui.sid = s.id; ui.page = ui.page || 'home'; saveSession(); } else if (RS) ss.del('nh-session'); RS = RSN = null; return !!s; }
 (function () { var s = ss.get('nh-session'); if (s && !ui.role) { ui.role = s.role; ui.name = s.name; ui.sid = s.sid; } })();
-if (ui.role === 'student' && !state.students.some(function (s) { return s.id === ui.sid; })) ui.role = null;
+if (ui.role === 'student' && !state.students.some(function (s) { return s.id === ui.sid; })) { RS = { sid: ui.sid, name: ui.name }; ui.role = null; }
 
 function markDirty() { dirty = true; ss.set('nh-pending', { baseRev: EMBED_REV, state: state }); renderSaveBar(); }
 
@@ -1643,6 +1662,7 @@ var SB = null, SB_WAIT = false;
     db: db, assets: assets, authed: authed, email: function () { return sess && sess.email; },
     getPw: function (u) { return rpc('get_student_pw', { p_u: String(u).trim().toLowerCase() }); },
     sso: function (u, p) { return rpc('rihla_sso', { p_u: String(u).trim(), p_pw: p }); },
+    tsso: function () { return token().then(function (k) { return rpc('rihla_tsso', {}, k); }); },
     setPw: function (u, oldH, newH) { return rpc('set_student_pw', { p_u: String(u).trim().toLowerCase(), p_old: oldH, p_new: newH }); },
     clearPw: function (list) {
       var q = list === 'all' ? 'u=not.is.null' : 'u=in.(' + list.map(function (u) { return '"' + String(u).toLowerCase().replace(/["\\]/g, '') + '"'; }).join(',') + ')';
@@ -1663,7 +1683,7 @@ var SB = null, SB_WAIT = false;
   }, set: function () {} });
   // Pull the latest published content before showing lessons to students/guests.
   SB_WAIT = true;
-  var waitDone = function () { if (!SB_WAIT) return; SB_WAIT = false; if (ui.role === 'student') render(); };
+  var waitDone = function () { if (!SB_WAIT) return; SB_WAIT = false; var w = RS || RSN; RS = RSN = null; if (ui.role === 'student' || w) render(); };
   setTimeout(waitDone, 8000);
   SB.loadState().then(function (row) {
     if (!row || !row.data || !row.data.lessons || (row.rev || 0) < EMBED_REV) return;
@@ -1672,6 +1692,7 @@ var SB = null, SB_WAIT = false;
     EMBED_REV = row.rev || 0;
     var p = ss.get('nh-pending');
     if (p && p.baseRev === EMBED_REV && p.state) { state = p.state; dirty = true; } else { state = s; if (dirty) { dirty = false; ss.del('nh-pending'); } }
+    if (RS || RSN) rsIn();
     if (ui.role === 'student' && !state.students.some(function (x) { return x.id === ui.sid; })) { ui.role = null; ss.del('nh-session'); }
     SB_WAIT = false;
     autoUnify();
@@ -1842,6 +1863,14 @@ function refreshChrome() { var nl = navLeft(); var c = $('#chrome'); if (!c) ret
 var RIHLA = '/rihlatuna/';
 /* من دخلت هنا تُفتح لها جلسة رياض القرآن، فلا يُطلب منها رمز ثانٍ */
 var RIN = null;
+/* المعلمة: حساب الحفظ على جهازها يفتح رياض القرآن دون رمز ثانٍ */
+function rihlaT() {
+  var o = lget('rihlaSess'); if (!SB || !SB.tsso || (o && o.r === 't')) return;
+  RIN = SB.tsso().then(function (j) {
+    if (ui.role !== 'teacher' || !j || !j.ok || !j.tok) return;
+    try { localStorage.removeItem('myProgress'); localStorage.removeItem('rihlaAll'); localStorage.setItem('rihlaSess', JSON.stringify({ r: 't', tok: j.tok })); } catch (e) {}
+  }, function () {});
+}
 function rihlaIn(s, p) {
   if (!SB || !SB.sso) return;
   ss.del('nh-lk');
@@ -1860,6 +1889,14 @@ function rihlaIn(s, p) {
 }
 function pickCan() { return (ui.role === 'teacher' || (ui.role === 'student' && ui.sid !== 'demo1' && state.students.some(function (s) { return s.id === ui.sid; }))) && !PARENT && !(window.claude && window.claude.use); }
 function pickOn() { return pickCan() && ss.get('nh-pick') !== 1; }
+/* زر التراجع في الجهاز يعود إلى صفحة المنصتين لا إلى صفحة الدخول */
+addEventListener('popstate', function (e) {
+  if (e.state && e.state.nh) { if (pickOn()) { ss.set('nh-pick', 1); render(); } return; }
+  if (!pickCan() || pickOn()) return;
+  if (ui.view === 'edit') { try { history.pushState({ nh: 1 }, ''); } catch (x) {} return; }
+  audStop(); ss.del('nh-pick'); render(); window.scrollTo(0, 0);
+});
+addEventListener('pageshow', function (e) { if (e.persisted && pickOn()) render(); });
 function pickHTML() {
   var st = state.settings, n = ui.name || '';
   return '<main class="wrap pick"><h1 class="pick-h">أهلًا بكِ' + (n ? ' يا ' + esc(n) : '') + '</h1><p class="pick-p">اختاري الموقع الذي تريدين الدخول إليه</p><div class="pick-g">' +
@@ -2838,6 +2875,7 @@ function syncWatermark() {
 }
 /* ---------- render ---------- */
 function render() {
+  if (SB_WAIT && !ui.role && (RS || RSN) && $('#app')) { $('#app').innerHTML = '<div class="sb-wait">جارٍ فتح صفحة المنصتين…</div>'; return; }
   if (SB_WAIT && ui.role === 'student' && !pickOn() && $('#app')) { $('#app').innerHTML = '<div class="sb-wait">جارٍ تحميل الدروس…</div>'; return; }
   var nl = navLeft();
   var main = PARENT ? parentHTML() : !ui.role ? loginHTML() : pickOn() ? pickHTML() : ui.role === 'teacher' ? teacherHTML() : studentHTML();
@@ -3641,7 +3679,7 @@ function doLogin() {
   if (!u || !p) { err.textContent = 'اكتبي اسم المستخدم وكلمة المرور'; return; }
   var h = hashPw(u, p), h2 = hashPw(u, p.trim().replace(/[٠-٩]/g, function (c) { return '٠١٢٣٤٥٦٧٨٩'.indexOf(c); }));
   if (r === 'teacher') {
-    if (u.toLowerCase() === String(state.settings.teacherUser).toLowerCase() && h === state.settings.teacherHash) { ui.role = 'teacher'; ui.name = state.settings.teacherName; ui.tab = 'lessons'; ui.page = 'home'; saveSession(); startResults(); autoUnify(); return render(); }
+    if (u.toLowerCase() === String(state.settings.teacherUser).toLowerCase() && h === state.settings.teacherHash) { ui.role = 'teacher'; ui.name = state.settings.teacherName; ui.tab = 'lessons'; ui.page = 'home'; saveSession(); rihlaT(); startResults(); autoUnify(); return render(); }
   } else {
     if (SB) {
       var cand = state.students.find(function (x) { return x.user.toLowerCase() === u.toLowerCase(); });
@@ -3693,11 +3731,11 @@ document.addEventListener('click', function (e) {
   if (ex2Act(act, b, id)) return;
   switch (act) {
     case 'login-role': ui.loginRole = b.getAttribute('data-r'); render(); break;
-    case 'logout': audStop(); myDoc = null; allDocs = {}; ui.cmSel = null; ui.repSel = null; myReview = null; RV.done = null; ui.rv = {}; ui.role = null; ui.name = ''; ui.sid = null; ui.view = 'main'; ss.del('nh-session'); ss.del('nh-pick'); ss.del('nh-h'); render(); break;
-    case 'pick-here': ss.set('nh-pick', 1); ui.page = 'home'; ui.enter = true; render(); window.scrollTo(0, 0); break;
-    case 'pick-open': ss.del('nh-pick'); render(); window.scrollTo(0, 0); break;
+    case 'logout': audStop(); myDoc = null; allDocs = {}; ui.cmSel = null; ui.repSel = null; myReview = null; RV.done = null; ui.rv = {}; ui.role = null; ui.name = ''; ui.sid = null; ui.view = 'main'; ss.del('nh-session'); ss.del('nh-pick'); ss.del('nh-h'); try { localStorage.removeItem(LK); } catch (e) {} render(); break;
+    case 'pick-here': ss.set('nh-pick', 1); try { if (!(history.state && history.state.nh)) history.pushState({ nh: 1 }, ''); } catch (e) {} ui.page = 'home'; ui.enter = true; render(); window.scrollTo(0, 0); break;
+    case 'pick-open': if (history.state && history.state.nh) { history.back(); break; } ss.del('nh-pick'); render(); window.scrollTo(0, 0); break;
     case 'pick-rihla': {
-      if (!pickCan()) break; var goR = function () { ss.set('nh-to', 'rihla'); location.href = RIHLA; };
+      if (!pickCan()) break; if (ui.role === 'teacher') { RIN = null; rihlaT(); } var goR = function () { ss.set('nh-to', 'rihla'); location.href = RIHLA; };
       if (!RIN) { goR(); break; }
       var gb = $('.pk-h .pick-go'); if (gb) gb.textContent = 'جارٍ الدخول...';
       Promise.race([RIN, new Promise(function (z) { setTimeout(z, 6000); })]).then(goR, goR); break;
