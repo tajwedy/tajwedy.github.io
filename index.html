@@ -1552,10 +1552,12 @@ var LK = 'nh-keep';
 function lget(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
 function saveSession() { var v = { role: ui.role, name: ui.name, sid: ui.sid }; ss.set('nh-session', v); try { if (ui.role === 'guest') localStorage.removeItem(LK); else localStorage.setItem(LK, JSON.stringify(v)); } catch (e) {} }
 /* الراجعة من رياض القرآن إلى صفحة المنصتين تبقى داخلة، حتى لو فُتحت الصفحة في نافذة أخرى */
-var RS = null, RSN = null;
+var RS = null, RSN = null, KEEP = false;
 (function () {
   var at = lget('nh-back'); try { localStorage.removeItem('nh-back'); } catch (e) {}
-  if (ss.get('nh-session') || !at || Math.abs(Date.now() - at) > 60000) return;
+  if (ss.get('nh-session')) return;
+  /* الطالبة تبقى داخلة بعد إغلاق التطبيق حتى تضغط «خروج» */
+  if (!at || Math.abs(Date.now() - at) > 60000) { var kp = lget(LK); if (kp && kp.role === 'student' && kp.sid) { ss.set('nh-session', kp); KEEP = true; } return; }
   var k = lget(LK), o = lget('rihlaSess'), m = lget('rihlaLink') || {};
   if (o && o.r === 's' && o.name) { if (k && k.role === 'student' && m[k.sid] === o.name) ss.set('nh-session', k); else RSN = o.name; }
   else if (k && (k.role === 'student' || k.role === 'teacher')) ss.set('nh-session', k);
@@ -1567,7 +1569,7 @@ function rsFind() {
   if (by.length !== 1) by = state.students.filter(function (x) { return x.id !== 'demo1' && norm(x.name) === norm(RSN); });
   return by.length === 1 ? by[0] : null;
 }
-function rsIn() { var s = rsFind(); if (s) { ui.role = 'student'; ui.name = s.name; ui.sid = s.id; ui.page = ui.page || 'home'; saveSession(); } else if (RS) ss.del('nh-session'); RS = RSN = null; return !!s; }
+function rsIn() { var s = rsFind(); if (s) { ui.role = 'student'; ui.name = s.name; ui.sid = s.id; ui.page = ui.page || 'home'; saveSession(); } else if (RS) { ss.del('nh-session'); if (KEEP) try { localStorage.removeItem(LK); } catch (e) {} } RS = RSN = null; KEEP = false; return !!s; }
 (function () { var s = ss.get('nh-session'); if (s && !ui.role) { ui.role = s.role; ui.name = s.name; ui.sid = s.sid; } })();
 if (ui.role === 'student' && !state.students.some(function (s) { return s.id === ui.sid; })) { RS = { sid: ui.sid, name: ui.name }; ui.role = null; }
 
@@ -1697,7 +1699,7 @@ var SB = null, SB_WAIT = false;
   }, set: function () {} });
   // Pull the latest published content before showing lessons to students/guests.
   SB_WAIT = true;
-  var waitDone = function () { if (!SB_WAIT) return; SB_WAIT = false; var w = RS || RSN; RS = RSN = null; if (ui.role === 'student' || w) render(); };
+  var waitDone = function () { if (!SB_WAIT) return; SB_WAIT = false; var w = RS || RSN; if (!(KEEP && RS)) RS = RSN = null; if (ui.role === 'student' || w) render(); };
   setTimeout(waitDone, 8000);
   SB.loadState().then(function (row) {
     if (!row || !row.data || !row.data.lessons || (row.rev || 0) < EMBED_REV) return;
@@ -2889,7 +2891,8 @@ function syncWatermark() {
 }
 /* ---------- render ---------- */
 function render() {
-  if (SB_WAIT && !ui.role && (RS || RSN) && $('#app')) { $('#app').innerHTML = '<div class="sb-wait">جارٍ فتح صفحة المنصتين…</div>'; return; }
+  if (!SB_WAIT && !ui.role && KEEP && RS && $('#app')) { $('#app').innerHTML = '<div class="sb-wait"><p>الاتصال بالإنترنت ضعيف، ودخولكِ محفوظ.</p><button type="button" class="btn primary" onclick="location.reload()">إعادة المحاولة</button></div>'; return; }
+  if (SB_WAIT && !ui.role && (RS || RSN) && $('#app')) { $('#app').innerHTML = '<div class="sb-wait">' + (KEEP ? 'جارٍ فتح صفحتكِ…' : 'جارٍ فتح صفحة المنصتين…') + '</div>'; return; }
   if (SB_WAIT && ui.role === 'student' && !pickOn() && $('#app')) { $('#app').innerHTML = '<div class="sb-wait">جارٍ تحميل الدروس…</div>'; return; }
   var nl = navLeft();
   var main = PARENT ? parentHTML() : !ui.role ? loginHTML() : pickOn() ? pickHTML() : ui.role === 'teacher' ? teacherHTML() : studentHTML();
